@@ -79,6 +79,40 @@
         <div class="photo-grid" id="photoGrid"></div>
       </section>
 
+
+      <section class="mood-section" id="mood-section">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">A LITTLE CHECK-IN</p>
+            <h2>How did you feel?</h2>
+          </div>
+          <span class="mood-date-label" id="moodDateLabel">Today</span>
+        </div>
+        <p class="mood-intro">One mood for each day. Choose the one that feels closest.</p>
+        <div class="mood-picker" id="moodPicker" aria-label="Choose your mood">
+          <button type="button" class="mood-option" data-mood="happy"><span>😄</span><small>Happy</small></button>
+          <button type="button" class="mood-option" data-mood="loved"><span>🥰</span><small>Loved</small></button>
+          <button type="button" class="mood-option" data-mood="peaceful"><span>😌</span><small>Peaceful</small></button>
+          <button type="button" class="mood-option" data-mood="okay"><span>😐</span><small>Okay</small></button>
+          <button type="button" class="mood-option" data-mood="sad"><span>😔</span><small>Sad</small></button>
+          <button type="button" class="mood-option" data-mood="lonely"><span>😢</span><small>Lonely</small></button>
+          <button type="button" class="mood-option" data-mood="angry"><span>😡</span><small>Angry</small></button>
+          <button type="button" class="mood-option" data-mood="anxious"><span>😰</span><small>Anxious</small></button>
+          <button type="button" class="mood-option" data-mood="tired"><span>😴</span><small>Tired</small></button>
+        </div>
+        <label class="mood-note-label" for="moodNote">A note about this day <span>optional</span></label>
+        <textarea id="moodNote" rows="3" maxlength="500" placeholder="What made today feel this way?"></textarea>
+        <div class="mood-actions">
+          <button class="text-button danger" id="clearMoodBtn" type="button">Remove mood</button>
+          <button class="primary-button" id="saveMoodBtn" type="button">Save today's mood</button>
+        </div>
+        <div class="mood-history">
+          <div class="mood-history-heading"><h3>This month</h3><span id="moodMonthSummary">No check-ins yet</span></div>
+          <div class="mood-stats" id="moodStats"></div>
+          <div class="mood-history-list" id="moodHistoryList"></div>
+        </div>
+      </section>
+
       <section class="year-section" id="year-section">
         <div class="section-heading">
           <div>
@@ -102,6 +136,7 @@
     <button class="nav-item active" data-target="top" aria-label="Home"><span>⌂</span><small>Home</small></button>
     <button class="nav-item" data-target="calendar-section" aria-label="Calendar"><span>▦</span><small>Calendar</small></button>
     <button class="nav-item" data-target="daySection" aria-label="Memories"><span>▣</span><small>Memories</small></button>
+    <button class="nav-item" data-target="mood-section" aria-label="Mood"><span>♡</span><small>Mood</small></button>
     <button class="nav-item" data-target="year-section" aria-label="Year"><span>◷</span><small>Year</small></button>
   </nav>
 

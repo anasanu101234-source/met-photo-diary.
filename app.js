@@ -1,7 +1,8 @@
 (() => {
   "use strict";
   const DB_NAME = "met-photo-diary";
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
+  const MOOD_STORE = "moods";
   const STORE = "memories";
   let db;
   let viewDate = new Date();
@@ -35,6 +36,9 @@
           const store = database.createObjectStore(STORE,{keyPath:"id",autoIncrement:true});
           store.createIndex("date","date",{unique:false});
         }
+        if (!database.objectStoreNames.contains(MOOD_STORE)) {
+          database.createObjectStore(MOOD_STORE,{keyPath:"date"});
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -46,6 +50,18 @@
   async function allMemories() {
     const tx = db.transaction(STORE,"readonly");
     return requestResult(tx.objectStore(STORE).getAll());
+  }
+  async function allMoods() {
+    const tx = db.transaction(MOOD_STORE,"readonly");
+    return requestResult(tx.objectStore(MOOD_STORE).getAll());
+  }
+  async function saveMoodEntry(entry) {
+    const tx = db.transaction(MOOD_STORE,"readwrite");
+    return requestResult(tx.objectStore(MOOD_STORE).put(entry));
+  }
+  async function removeMoodEntry(date) {
+    const tx = db.transaction(MOOD_STORE,"readwrite");
+    return requestResult(tx.objectStore(MOOD_STORE).delete(date));
   }
   async function addMemory(memory) {
     const tx = db.transaction(STORE,"readwrite");
@@ -69,17 +85,20 @@
 
   async function render() {
     const memories = await allMemories();
-    renderCalendar(memories);
+    const moods = await allMoods();
+    renderCalendar(memories, moods);
     renderSelectedDay(memories);
     renderYear(memories);
+    renderMood(moods);
   }
-  function renderCalendar(memories) {
+  function renderCalendar(memories, moods=[]) {
     const y=viewDate.getFullYear(), m=viewDate.getMonth();
     els.monthTitle.textContent=`${monthName(viewDate)} ${y}`;
     const first=new Date(y,m,1);
     const offset=(first.getDay()+6)%7;
     const start=new Date(y,m,1-offset);
     const counts=new Set(memories.map(x=>x.date));
+    const moodDates=new Set(moods.map(x=>x.date));
     els.calendarGrid.innerHTML="";
     for(let i=0;i<42;i++) {
       const d=new Date(start); d.setDate(start.getDate()+i);
@@ -88,6 +107,7 @@
       b.type="button"; b.setAttribute("aria-label",d.toDateString());
       const num=document.createElement("span"); num.textContent=d.getDate(); b.append(num);
       if(counts.has(key)){const dot=document.createElement("i");dot.className="day-dot";b.append(dot);}
+      if(moodDates.has(key)) b.classList.add("has-mood");
       b.addEventListener("click",()=>{selectedDate=key;viewDate=new Date(d.getFullYear(),d.getMonth(),1);render();});
       els.calendarGrid.append(b);
     }
@@ -102,6 +122,49 @@
       const img=document.createElement("img");img.src=blobUrl(memory.image);img.alt=memory.caption||"A saved memory";img.loading="lazy";
       const cap=document.createElement("div");cap.className="memory-caption"+(!memory.caption?" empty":"");cap.textContent=memory.caption||"Add a note…";
       card.append(img,cap);card.addEventListener("click",()=>editMemory(memory));els.photoGrid.append(card);
+    });
+  }
+  const MOODS = {
+    happy:{label:"Happy",emoji:"😄"}, loved:{label:"Loved",emoji:"🥰"}, peaceful:{label:"Peaceful",emoji:"😌"},
+    okay:{label:"Okay",emoji:"😐"}, sad:{label:"Sad",emoji:"😔"}, lonely:{label:"Lonely",emoji:"😢"},
+    angry:{label:"Angry",emoji:"😡"}, anxious:{label:"Anxious",emoji:"😰"}, tired:{label:"Tired",emoji:"😴"}
+  };
+  let chosenMood = null;
+  function renderMood(moods) {
+    const entry=moods.find(item=>item.date===selectedDate);
+    const date=parseDate(selectedDate);
+    $("moodDateLabel").textContent=date.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
+    chosenMood=entry?.mood||null;
+    document.querySelectorAll(".mood-option").forEach(button=>button.classList.toggle("selected",button.dataset.mood===chosenMood));
+    $("moodNote").value=entry?.note||"";
+    $("saveMoodBtn").textContent=entry?"Update mood":"Save mood";
+    $("clearMoodBtn").style.visibility=entry?"visible":"hidden";
+    const monthPrefix=selectedDate.slice(0,7);
+    const monthEntries=moods.filter(item=>item.date.startsWith(monthPrefix)).sort((a,b)=>b.date.localeCompare(a.date));
+    $("moodMonthSummary").textContent=`${monthEntries.length} ${monthEntries.length===1?"check-in":"check-ins"}`;
+    const counts={}; monthEntries.forEach(item=>counts[item.mood]=(counts[item.mood]||0)+1);
+    const stats=$("moodStats"); stats.innerHTML="";
+    Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([key,count])=>{
+      const mood=MOODS[key]; if(!mood)return;
+      const chip=document.createElement("span");chip.className="mood-stat";
+      const emoji=document.createElement("span");emoji.textContent=mood.emoji;
+      const label=document.createElement("strong");label.textContent=`${mood.label} · ${count}`;
+      chip.append(emoji,label);stats.append(chip);
+    });
+    const list=$("moodHistoryList"); list.innerHTML="";
+    if(!monthEntries.length){const empty=document.createElement("div");empty.className="mood-empty";empty.textContent="Your mood check-ins will appear here.";list.append(empty);return;}
+    monthEntries.forEach(item=>{
+      const mood=MOODS[item.mood];if(!mood)return;
+      const button=document.createElement("button");button.type="button";button.className="mood-history-item";
+      const emoji=document.createElement("span");emoji.className="mood-history-emoji";emoji.textContent=mood.emoji;
+      const copy=document.createElement("span");copy.className="mood-history-copy";
+      const title=document.createElement("strong");title.textContent=mood.label;
+      const note=document.createElement("small");note.textContent=item.note||"No note added";
+      copy.append(title,note);
+      const time=document.createElement("time");time.textContent=parseDate(item.date).toLocaleDateString(undefined,{day:"numeric",month:"short"});
+      button.append(emoji,copy,time);
+      button.addEventListener("click",()=>{selectedDate=item.date;viewDate=new Date(parseDate(item.date).getFullYear(),parseDate(item.date).getMonth(),1);render();$("mood-section").scrollIntoView({behavior:"smooth",block:"start"});});
+      list.append(button);
     });
   }
   function renderYear(memories) {
@@ -157,9 +220,10 @@
   async function exportBackup() {
     try {
       const memories=await allMemories();
+      const moods=await allMoods();
       const entries=[];
       for(const m of memories) entries.push({date:m.date,caption:m.caption||"",created:m.created,mime:m.image.type||"image/jpeg",data:await blobToDataURL(m.image)});
-      const blob=new Blob([JSON.stringify({app:"met",version:1,exported:new Date().toISOString(),memories:entries})],{type:"application/json"});
+      const blob=new Blob([JSON.stringify({app:"met",version:2,exported:new Date().toISOString(),memories:entries,moods})],{type:"application/json"});
       const url=URL.createObjectURL(blob), a=document.createElement("a");
       a.href=url;a.download=`met-backup-${dateKey(new Date())}.json`;a.click();URL.revokeObjectURL(url);
       showToast("Backup created");
@@ -179,7 +243,16 @@
         await addMemory({date:item.date,image,caption:item.caption||"",created:item.created||Date.now()});
         restored++;
       }
-      await render();showToast(`${restored} photos restored`);
+      let moodsRestored=0;
+      if(Array.isArray(data.moods)) {
+        for(const item of data.moods) {
+          if(item && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && MOODS[item.mood]) {
+            await saveMoodEntry({date:item.date,mood:item.mood,note:String(item.note||"").slice(0,500),updated:item.updated||Date.now()});
+            moodsRestored++;
+          }
+        }
+      }
+      await render();showToast(`${restored} photos and ${moodsRestored} moods restored`);
     } catch(e) { console.error(e);showToast("That backup file could not be restored"); }
   }
   function today() { const d=new Date();viewDate=new Date(d.getFullYear(),d.getMonth(),1);selectedDate=dateKey(d);render(); }
@@ -205,6 +278,22 @@
     $("saveCaptionBtn").addEventListener("click",async()=>{if(!activeMemory)return;activeMemory.caption=els.captionInput.value.trim();await updateMemory(activeMemory);closeModal(els.photoModal);await render();showToast("Note saved");});
     $("deletePhotoBtn").addEventListener("click",async()=>{if(!activeMemory)return;if(confirm("Delete this photo and its caption?")){await removeMemory(activeMemory.id);activeMemory=null;closeModal(els.photoModal);await render();showToast("Photo deleted");}});
     $("backupBtn").addEventListener("click",exportBackup);
+    $("restoreBtn").addEventListener("click",()=>els.restoreInput.click());
+    document.querySelectorAll(".mood-option").forEach(button=>button.addEventListener("click",()=>{
+      chosenMood=button.dataset.mood;
+      document.querySelectorAll(".mood-option").forEach(item=>item.classList.toggle("selected",item===button));
+    }));
+    $("saveMoodBtn").addEventListener("click",async()=>{
+      if(!chosenMood){showToast("Choose a mood first");return;}
+      try {
+        await saveMoodEntry({date:selectedDate,mood:chosenMood,note:$("moodNote").value.trim(),updated:Date.now()});
+        await render();showToast("Mood saved for this day");
+      } catch(error) { console.error(error);showToast("Could not save this mood"); }
+    });
+    $("clearMoodBtn").addEventListener("click",async()=>{
+      try { await removeMoodEntry(selectedDate);await render();showToast("Mood removed"); }
+      catch(error) { console.error(error);showToast("Could not remove this mood"); }
+    });
     $("yearSelect").addEventListener("change",render);
     $("restoreInput").addEventListener("change",e=>{if(e.target.files[0])restoreBackup(e.target.files[0]);e.target.value="";});
     $("footerYear").textContent=new Date().getFullYear();
